@@ -164,6 +164,62 @@ VALID_HARD_BENIGN_TYPES = frozenset({
     "payment_flow", "legitimate_ugc", "other",
 })
 VALID_CONFIDENCE = frozenset({"low", "medium", "high"})
+FORBIDDEN_IDENTIFIED_ORG_CODES = frozenset({
+    "",
+    "unknown",
+    "unkown",
+    "none",
+    "no_clear_target",
+    "na",
+    "n/a",
+})
+
+
+def resolve_batch2_org_guard_from_manifest(manifest_data: Dict[str, Any]) -> bool:
+    """Xác định quy tắc chặn placeholder cho `identified` dựa trên ngữ cảnh manifest đã xác thực."""
+    if not isinstance(manifest_data, dict):
+        raise ValueError("Manifest không hợp lệ khi kiểm tra ngữ cảnh Đợt 2.")
+    dataset_id = str(manifest_data.get("dataset_id") or "").strip()
+    batch_id = str(manifest_data.get("batch_id") or "").strip().lower()
+    explicit_flag = manifest_data.get("strict_identified_org_guard")
+    if explicit_flag is not None and type(explicit_flag) is not bool:
+        raise ValueError(
+            f"LỖI MANIFEST: Trường strict_identified_org_guard phải là boolean (nhận: {explicit_flag!r})."
+        )
+
+    is_batch2_context = (batch_id in {"main_batch_2", "batch_2"}) or dataset_id.upper().startswith("MAIN-BATCH2")
+    if is_batch2_context:
+        if explicit_flag is False:
+            raise ValueError(
+                "LỖI CẤU HÌNH MANIFEST ĐỢT 2: Cấm tắt strict_identified_org_guard trên gói Đợt 2!"
+            )
+        return True
+    return bool(explicit_flag is True)
+
+
+def load_dictionary_alias_lookup(dictionary_path: Path | None = None) -> Dict[str, str]:
+    """Tải bảng ánh xạ từ display_name/alias/service_name sang org_id chuẩn từ từ điển đã khóa."""
+    resolved_path = dictionary_path or (Path(__file__).resolve().parents[3] / "configs" / "dictionary_v1.json")
+    data = json.loads(resolved_path.read_text(encoding="utf-8"))
+    if data.get("status") != "locked":
+        raise ValueError("Codebook v1.1 yêu cầu từ điển tổ chức đã khóa.")
+    alias_lookup: Dict[str, str] = {}
+    for org in data.get("organizations", []):
+        org_id = str(org["org_id"]).strip()
+        candidates = [org.get("display_name", ""), *org.get("aliases", []), *org.get("service_names", [])]
+        for cand in candidates:
+            key = str(cand).strip().casefold()
+            if key and key != org_id:
+                alias_lookup[key] = org_id
+    return alias_lookup
+
+
+def suggest_canonical_org_id(entered_code: str, alias_lookup: Dict[str, str]) -> str | None:
+    """Chỉ gợi ý chuẩn hóa dựa trên đúng chuỗi mã người gán vừa nhập (không đọc nội dung trang)."""
+    normalized = str(entered_code or "").strip().casefold()
+    if not normalized:
+        return None
+    return alias_lookup.get(normalized)
 
 
 def derive_catalog_status(status: str, primary_org: str, targets: List[str], catalog_ids: Set[str]) -> str | None:
@@ -705,7 +761,12 @@ class AnnotationRecord:
         return result
 
 
-def validate_annotation_record(data: Dict[str, Any], *, catalog_org_ids: Set[str] | None = None) -> AnnotationRecord:
+def validate_annotation_record(
+    data: Dict[str, Any],
+    *,
+    catalog_org_ids: Set[str] | None = None,
+    strict_identified_org_guard: bool = False,
+) -> AnnotationRecord:
     """Xác thực và nạp bản ghi gán nhãn theo đúng các ràng buộc trong CODEBOOK_V1."""
     contract_ver = data.get("blind_contract_version")
     sample_id_str = str(data.get("sample_id", "")).strip()
@@ -873,9 +934,19 @@ def validate_annotation_record(data: Dict[str, Any], *, catalog_org_ids: Set[str
         if primary_org_status == "identified":
             if len(selected) != 1 or selected[0] != str(data["primary_org"]).strip():
                 raise ValueError("Codebook v1.1: identified phải có đúng một org_target khớp primary_org.")
+            if strict_identified_org_guard:
+                norm_porg = str(data["primary_org"]).strip().casefold()
+                if norm_porg in FORBIDDEN_IDENTIFIED_ORG_CODES or any(x.casefold() in FORBIDDEN_IDENTIFIED_ORG_CODES for x in selected):
+                    raise ValueError(
+                        "Đợt 2 (Phụ lục v1.1): Khi primary_org_status='identified', cấm nhập 'unknown' hoặc placeholder cho primary_org/org_targets."
+                    )
         elif primary_org_status == "multi_target":
             if len(selected) < 2 or str(data["primary_org"]).strip() not in {"unknown", ""}:
                 raise ValueError("Codebook v1.1: multi_target phải có từ hai mục tiêu và không có primary_org đơn trị.")
+            if strict_identified_org_guard and any(x.casefold() in FORBIDDEN_IDENTIFIED_ORG_CODES for x in selected):
+                raise ValueError(
+                    "Đợt 2 (Phụ lục v1.1): Các mã trong org_targets của multi_target không được chứa placeholder ('unknown', 'none', ...)."
+                )
         elif selected or str(data["primary_org"]).strip() != primary_org_status or catalog_status != "unresolved":
             raise ValueError("Codebook v1.1: unknown/no_clear_target cần mã tương ứng, không có mục tiêu và catalog_status=unresolved.")
         if (primary_org_status in {"identified", "multi_target"}) != (identity_role == "identity_claim"):

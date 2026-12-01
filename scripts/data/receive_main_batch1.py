@@ -25,8 +25,37 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from phishing.annotation.blind_view import (
     BLIND_CONTRACT_VERSION_V1_2_0,
     compute_sample_content_hash,
+    resolve_batch2_org_guard_from_manifest,
     validate_annotation_record,
 )
+
+
+def _expected_sample_count_and_dataset_type(manifest: Dict[str, Any], annotator: str) -> tuple[int, str]:
+    """Xác định cỡ mẫu kỳ vọng và loại đợt phát hành từ manifest đã xác thực."""
+    dataset_id = str(manifest.get("dataset_id") or "").strip()
+    batch_id = str(manifest.get("batch_id") or "").strip().lower()
+    sample_count = manifest.get("sample_count")
+
+    if dataset_id == f"MAIN-BATCH1-{annotator}":
+        return (100 if annotator == "A" else 30), "main_annotation_batch1"
+    if dataset_id in {"MAIN-BATCH1-A", "MAIN-BATCH1-B"}:
+        raise ValueError(f"Manifest dataset_id='{dataset_id}' không khớp annotator='{annotator}'")
+
+    is_batch2 = (batch_id in {"main_batch_2", "batch_2"}) or dataset_id.upper().startswith("MAIN-BATCH2")
+    if is_batch2:
+        if dataset_id.upper().endswith("-A") and annotator != "A":
+            raise ValueError(f"Manifest dataset_id='{dataset_id}' dành cho A, không khớp annotator='{annotator}'")
+        if dataset_id.upper().endswith("-B") and annotator != "B":
+            raise ValueError(f"Manifest dataset_id='{dataset_id}' dành cho B, không khớp annotator='{annotator}'")
+        if type(sample_count) is not int or sample_count <= 0:
+            raise ValueError(f"Manifest Đợt 2 có sample_count không hợp lệ: {sample_count!r}")
+        if annotator == "A" and sample_count != 100:
+            raise ValueError(f"Manifest Đợt 2 cho A phải có sample_count=100 (nhận: {sample_count})")
+        if annotator == "B" and not (30 <= sample_count <= 100):
+            raise ValueError(f"Manifest Đợt 2 cho B phải có sample_count trong [30, 100] (nhận: {sample_count})")
+        return sample_count, "main_annotation_batch2"
+
+    raise ValueError(f"Manifest dataset_id='{dataset_id}' không thuộc hợp đồng Main Đợt 1 hoặc Đợt 2 đã hỗ trợ!")
 
 
 def compute_sha256(path: Path) -> str:
@@ -55,9 +84,7 @@ def verify_main_batch1_records(
 ) -> Dict[str, Any]:
     """Kiểm tra toàn diện tệp kết quả gán nhãn Main Đợt 1 đối chiếu với Blind View và manifest."""
     if annotator not in {"A", "B"}:
-        raise ValueError("annotator phải là 'A' hoặc 'B' trong Main Đợt 1")
-
-    expected_count = 100 if annotator == "A" else 30
+        raise ValueError("annotator phải là 'A' hoặc 'B' trong Main Đợt 1/Đợt 2")
 
     if not manifest_path.exists():
         raise FileNotFoundError(f"Không tìm thấy manifest tại '{manifest_path}'")
@@ -73,6 +100,8 @@ def verify_main_batch1_records(
         raise ValueError(
             f"Manifest không thuộc hợp đồng Main 1.2.0 (nhận '{manifest.get('blind_contract_version')}')"
         )
+    strict_org_guard = resolve_batch2_org_guard_from_manifest(manifest)
+    expected_count, dataset_type = _expected_sample_count_and_dataset_type(manifest, annotator)
     if manifest.get("sample_count") != expected_count:
         raise ValueError(
             f"Manifest sample_count ({manifest.get('sample_count')}) không khớp kỳ vọng {expected_count} cho {annotator}"
@@ -177,8 +206,8 @@ def verify_main_batch1_records(
         if type(sec) not in (int, float) or not math.isfinite(sec) or sec < 0:
             raise ValueError(f"Dòng {idx} ({sid}): seconds_spent ({sec!r}) phải là số hữu hạn không âm")
 
-        # Xác thực toàn bộ ràng buộc của Codebook và hợp đồng Main 1.2.0
-        validate_annotation_record(record)
+        # Xác thực toàn bộ ràng buộc của Codebook và hợp đồng Main 1.2.0 (+ guard Đợt 2 từ manifest)
+        validate_annotation_record(record, strict_identified_org_guard=strict_org_guard)
 
     if seen_rec_ids != set(samples_by_id.keys()):
         missing_ids = sorted(list(set(samples_by_id.keys()) - seen_rec_ids))
@@ -186,10 +215,12 @@ def verify_main_batch1_records(
 
     return {
         "annotator": annotator,
+        "dataset_type": dataset_type,
         "sample_count": expected_count,
         "manifest_sha256": compute_sha256(manifest_path),
         "blind_view_sha256": view_sha,
         "contract_version": BLIND_CONTRACT_VERSION_V1_2_0,
+        "strict_identified_org_guard": strict_org_guard,
     }
 
 
@@ -213,11 +244,14 @@ def _check_accepted_history(
             )
         if data.get("status") == "accepted":
             is_same_annotator = data.get("annotator") == annotator
-            is_same_release = (
-                (dataset_id is not None and data.get("dataset_id") == dataset_id)
-                or (contract_version is not None and data.get("contract_version") == contract_version)
-                or (data.get("dataset_type") == "main_annotation_batch1")
-            )
+            prior_dataset_id = data.get("dataset_id")
+            if dataset_id is not None and prior_dataset_id is not None:
+                is_same_release = (prior_dataset_id == dataset_id)
+            else:
+                is_same_release = (
+                    (contract_version is not None and data.get("contract_version") == contract_version)
+                    or (data.get("dataset_type") == "main_annotation_batch1")
+                )
             if is_same_annotator and is_same_release:
                 accepted_digest = data.get("file_sha256")
                 if accepted_digest and accepted_digest != current_digest:
@@ -289,6 +323,12 @@ def receive_main_batch1(
             view_read_error = f"ReadError: {exc}"
 
     dataset_id = manifest_data.get("dataset_id") if isinstance(manifest_data, dict) else None
+    batch_id = str(manifest_data.get("batch_id") or "").strip().lower() if isinstance(manifest_data, dict) else ""
+    inferred_dataset_type = (
+        "main_annotation_batch2"
+        if (batch_id in {"main_batch_2", "batch_2"} or str(dataset_id or "").upper().startswith("MAIN-BATCH2"))
+        else "main_annotation_batch1"
+    )
     contract_version = (
         manifest_data.get("blind_contract_version")
         if isinstance(manifest_data, dict) and manifest_data.get("blind_contract_version")
@@ -296,7 +336,7 @@ def receive_main_batch1(
     )
 
     receipt: Dict[str, Any] = {
-        "dataset_type": "main_annotation_batch1",
+        "dataset_type": inferred_dataset_type,
         "annotator": annotator,
         "contract_version": contract_version,
         "file_sha256": digest,
@@ -403,6 +443,9 @@ def receive_main_batch1(
 
     receipt_path.write_text(json.dumps(receipt, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return receipt
+
+
+receive_main_batch = receive_main_batch1
 
 
 def main() -> int:

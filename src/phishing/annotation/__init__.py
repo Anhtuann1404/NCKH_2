@@ -6,12 +6,16 @@ from typing import Any, List, Literal, Optional, Sequence
 from .blind_view import (
     AnnotationRecord,
     BlindSample,
+    FORBIDDEN_IDENTIFIED_ORG_CODES,
     assert_neutral_sample_id,
     assert_no_label_leak,
     compute_sample_content_hash,
     create_blind_sample,
     export_blind_view,
     extract_safe_view_content,
+    load_dictionary_alias_lookup,
+    resolve_batch2_org_guard_from_manifest,
+    suggest_canonical_org_id,
     validate_annotation_record,
 )
 from .kappa_3x3 import (
@@ -380,6 +384,10 @@ __all__ = [
     "create_blind_sample",
     "export_blind_view",
     "extract_safe_view_content",
+    "FORBIDDEN_IDENTIFIED_ORG_CODES",
+    "load_dictionary_alias_lookup",
+    "resolve_batch2_org_guard_from_manifest",
+    "suggest_canonical_org_id",
     "validate_annotation_record",
     "PausableTimer",
 ]
