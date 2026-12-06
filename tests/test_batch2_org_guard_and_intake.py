@@ -316,3 +316,79 @@ def test_real_batch1_pass1_and_locked_configs_regression():
         assert len(a_recs) == 100 and len(b_recs) == 30
         for rec in a_recs + b_recs:
             validate_annotation_record(rec, strict_identified_org_guard=False)
+
+
+def test_cli_synthetic_batch2_blocks_placeholder_for_both_a_and_b_even_without_manifest(tmp_path: Path, monkeypatch):
+    synth_sample = {
+        "sample_id": "BLIND-1234abcd",
+        "url": "https://vendor-check.example.test/login",
+        "page_text": "Vendor Check Portal Sign in",
+        "structure_summary": {
+            "title": "Vendor Check Portal",
+            "forms": 1,
+            "inputs": 2,
+            "password_inputs": 1,
+            "has_login_form": True,
+            "buttons": 1,
+            "external_links": 0,
+        },
+        "codebook_version": "1.1.0",
+        "blind_contract_version": "1.2.0",
+        "translation_provided": False,
+    }
+    view_obj = {
+        "dataset_id": "MAIN-BATCH2-AB-RETEST-SYNTHETIC-V1",
+        "batch_id": "main_batch_2_trial_synthetic",
+        "dataset_type": "synthetic_trial",
+        "blind_contract_version": "1.2.0",
+        "codebook_version": "1.1.0",
+        "sampling_plan_version": "RETEST-SYNTHETIC-BATCH2-V1.0",
+        "sample_count": 1,
+        "total_samples": 1,
+        "is_synthetic": True,
+        "samples": [synth_sample],
+    }
+    view_path = tmp_path / "synth_view.json"
+    view_path.write_text(json.dumps(view_obj, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    for role in ("A", "B"):
+        inputs = iter([
+            "",
+            "1",             # phishing
+            "1",             # identified
+            "Vendor Check",  # observed_service
+            "unknown",       # blocked by Batch 2 guard even without --manifest
+            "vendor_check",  # accepted slug
+            "1",             # form
+            "",
+            "1",             # credential_collection
+            "1",             # identity_claim
+            "5",             # unverified
+            "Quan sát form đăng nhập giả mạo; Codebook §1-3; chọn phishing.",
+            "n",
+            "3",
+        ])
+
+        def fake_input(_prompt="", it=inputs):
+            try:
+                return next(it)
+            except StopIteration:
+                raise EOFError
+
+        monkeypatch.setattr("builtins.input", fake_input)
+        out_jsonl = tmp_path / f"retest_{role}.jsonl"
+        annotate_interactive_session(
+            annotator_id=role,
+            input_path=view_path,
+            output_path=out_jsonl,
+            manifest_path=None,
+            pass_id=1,
+            dry_run=False,
+        )
+        rows = [json.loads(l) for l in out_jsonl.read_text(encoding="utf-8").splitlines() if l.strip()]
+        assert len(rows) == 1
+        assert rows[0]["annotator_id"] == role
+        assert rows[0]["primary_org"] == "vendor_check"
+        assert rows[0]["catalog_status"] == "outside_catalog"
+        assert rows[0]["is_synthetic"] is True
+

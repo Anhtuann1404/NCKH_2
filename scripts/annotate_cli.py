@@ -822,8 +822,8 @@ def annotate_interactive_session(
         if cb_path.exists():
             codebook_hash = hashlib.sha256(cb_path.read_bytes()).hexdigest()
 
-    # Xác định phiên bản codebook và chính sách guard Đợt 2 từ manifest đã kiểm chứng
-    strict_org_guard = resolve_batch2_org_guard_from_manifest(manifest_data) if manifest_data else False
+    # Xác định phiên bản codebook và chính sách guard Đợt 2 (fallback sang metadata view nếu synthetic bỏ qua --manifest)
+    strict_org_guard = resolve_batch2_org_guard_from_manifest(manifest_data if manifest_data is not None else data)
     if manifest_data:
         verified_cb_version = str(manifest_data.get("codebook_version", "")).strip()
     else:
@@ -855,6 +855,7 @@ def annotate_interactive_session(
     remaining_samples = [s for s in samples if s.get("sample_id") not in done_ids]
     print(f"\n[START] Khởi động phiên gán nhãn cho Thành viên: {annotator_id}")
     print(f"[PACKAGE] Dataset ID: {dataset_id} | Type: {data.get('dataset_type', 'blind_view')}")
+    print(f"[GUARD] Chốt chặn placeholder Đợt 2 (strict_identified_org_guard): {'ON' if strict_org_guard else 'OFF'}")
     if is_synthetic:
         print(f"[CHÚ Ý] Đây là gói dữ liệu MÔ PHỎNG ({data.get('purpose', '')})")
     print(f"[SAMPLES] Tổng số mẫu: {total_samples} | Đã hoàn thành: {len(done_ids)} | Còn lại: {len(remaining_samples)}")
