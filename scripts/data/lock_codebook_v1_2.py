@@ -26,6 +26,14 @@ def build_locked_codebook_v1_2() -> tuple[Path, int, str]:
     if idx < 0:
         raise ValueError(f"Không tìm thấy '{marker}' trong {DRAFT_PATH}")
 
+    # Trích nguyên văn 3 dòng bắt buộc từ phần đầu bản duyệt
+    header_lines = draft_text[:idx].splitlines()
+    inherited_line = next((line for line in header_lines if line.startswith("- **Kế thừa:**")), "")
+    scope_line = next((line for line in header_lines if line.startswith("- **Phạm vi:**")), "")
+    provenance_line = next((line for line in header_lines if line.startswith("- **Nguồn gốc:**")), "")
+    if not (inherited_line and scope_line and provenance_line):
+        raise ValueError("Thiếu một trong ba dòng bắt buộc (Kế thừa / Phạm vi / Nguồn gốc) trong bản dự thảo.")
+
     approved_body = draft_text[idx:].lstrip("\n")
     locked_header = (
         "# CODEBOOK GÁN NHÃN TẬP DỮ LIỆU PHISHING (NCKH_2)\n\n"
@@ -33,9 +41,12 @@ def build_locked_codebook_v1_2() -> tuple[Path, int, str]:
         "**Trạng thái:** locked (Khóa kỹ thuật nội dung từ CODEBOOK_V1_2_DRAFT.md SHA-256 "
         f"`{EXPECTED_DRAFT_SHA256}`; chưa áp dụng cho Đợt 2; chỉ hiệu lực cho đợt tiếp theo theo §10)\n"
         "**Nguồn bản duyệt:** `docs/CODEBOOK_V1_2_DRAFT.md` "
-        "(Lead D duyệt ngày 14/12/2026: \"1a và duyệt hết theo đề xuất nhé\")\n"
-        "**Phạm vi áp dụng:** Chỉ dùng cho giai đoạn hiệu chuẩn/đợt tiếp theo sau khi khóa A100 Đợt 2; "
-        "không áp dụng hồi tố cho Đợt 1 hoặc Đợt 2.\n\n"
+        "(Lead D duyệt ngày 14/12/2026: \"1a và duyệt hết theo đề xuất nhé\")\n\n"
+        f"{inherited_line}\n"
+        f"{scope_line}\n"
+        "- **Không áp dụng cho Đợt 2.** B30 Đợt 2 đã nộp theo v1.1.0 và văn bản làm rõ V1.1. "
+        "A100 Đợt 2 phải dùng cùng bộ quy tắc đó, để phần trùng A/B còn so sánh được.\n"
+        f"{provenance_line}\n\n"
         "---\n\n"
     )
     locked_text = locked_header + approved_body

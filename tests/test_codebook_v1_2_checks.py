@@ -77,6 +77,9 @@ def test_codebook_v1_2_locked_preserves_approved_draft_body() -> None:
     )
     assert "**Phiên bản:** 1.2.0" in locked_text
     assert "**Trạng thái:** locked" in locked_text
+    for prefix in ("- **Kế thừa:**", "- **Phạm vi:**", "- **Nguồn gốc:**"):
+        expected_line = next(line for line in draft_text.splitlines() if line.startswith(prefix))
+        assert expected_line in locked_text.splitlines()
     draft_body = draft_text[draft_text.index("## 0.") :]
     locked_body = locked_text[locked_text.index("## 0.") :]
     assert locked_body == draft_body
@@ -130,7 +133,7 @@ def test_v12_check1_positive_concrete_slug_accepted() -> None:
     ("raw_code", "expected_slug"),
     [
         ("Bến Thành Books Co., Ltd.", "ben_thanh_books"),
-        ("Cafe24.com", "cafe24"),
+        ("Mây Trắng Lab.com", "may_trang_lab"),
         ("Tiệm Hoa Mộc", "tiem_hoa_moc"),
         ("ben-thanh", "ben_thanh"),
         ("acme_ltd", "acme"),
@@ -152,8 +155,58 @@ def test_v12_check2_negative_non_slug_blocked_with_suggestion(raw_code: str, exp
 
 
 def test_v12_check2_positive_valid_slugs() -> None:
-    for slug in ("ben_thanh_books", "cafe24", "tiem_hoa_moc", "x_twitter"):
+    for slug in ("ben_thanh_books", "may_trang_lab", "tiem_hoa_moc", "x_twitter", "7_eleven", "3m", "24h"):
         assert is_valid_v12_org_id(slug)
+
+
+@pytest.mark.parametrize(
+    ("raw_org", "expected_slug"),
+    [
+        ("7-Eleven", "7_eleven"),
+        ("3M", "3m"),
+        ("24h", "24h"),
+        ("24h.com.vn", "24h"),
+        ("3M Co., Ltd.", "3m"),
+    ],
+)
+def test_v12_leading_digit_org_slugs_end_to_end(raw_org: str, expected_slug: str) -> None:
+    suggested = suggest_v12_org_id(raw_org)
+    assert suggested == expected_slug
+    assert is_valid_v12_org_id(suggested)
+    rec = _base_v12_record(
+        primary_org_status="identified",
+        primary_org=suggested,
+        org_targets=[suggested],
+        catalog_status="outside_catalog",
+        org_evidence=[{"org_id": suggested, "evidence_basis": "heading", "evidence_quote": raw_org}],
+    )
+    parsed = validate_annotation_record(rec)
+    assert parsed.primary_org == expected_slug
+
+
+@pytest.mark.parametrize(
+    "raw_input",
+    [
+        "7-Eleven",
+        "3M",
+        "24h",
+        "Bến Thành Books Co., Ltd.",
+        "Mây Trắng Lab.com",
+        "Tiệm Hoa Mộc",
+        "123Pay.vn",
+        "Acme JSC",
+        "Demo_Corp_Ltd",
+        "Shop 99 TNHH",
+        "Alpha & Beta Co.",
+        "foo.co.uk",
+        "www.bar-77.io",
+        "__Double__Spaces__",
+    ],
+)
+def test_v12_suggest_always_produces_valid_org_id(raw_input: str) -> None:
+    suggested = suggest_v12_org_id(raw_input)
+    assert suggested
+    assert is_valid_v12_org_id(suggested), f"Suggested slug {suggested!r} from {raw_input!r} failed is_valid_v12_org_id"
 
 
 # --- Kiểm tra 3 (§9.3): identity_role khớp bảng §4 ---
@@ -291,14 +344,14 @@ def test_v12_checks_do_not_retroactively_trigger_on_v1_1() -> None:
 def test_annotate_cli_v12_interactive_blocks_and_warns(tmp_path: Path, monkeypatch, capsys) -> None:
     sample = {
         "sample_id": "BLIND-abcd1234",
-        "url": "https://sites.google.com/view/demo-cafe24/step1",
-        "page_text": "Cafe24.com Sign in with ID",
+        "url": "https://sites.google.com/view/demo-maytranglab/step1",
+        "page_text": "Mây Trắng Lab.com Sign in with ID",
         "structure_summary": {
             "forms": 1,
             "inputs": 1,
             "password_inputs": 0,
             "has_login_form": False,
-            "title": "Cafe24.com",
+            "title": "Mây Trắng Lab.com",
             "buttons": 1,
             "external_links": 0,
         },
@@ -351,25 +404,25 @@ def test_annotate_cli_v12_interactive_blocks_and_warns(tmp_path: Path, monkeypat
 
     out_jsonl = tmp_path / "out_v12.jsonl"
     answers = "\n".join([
-        "1",                  # class_label: phishing
-        "1",                  # primary_org_status: identified
-        "Cafe24",             # observed_service
-        "unknown",            # Check 1 blocked
-        "Cafe24.com",         # Check 2 blocked -> suggest cafe24
-        "y",                  # accept suggestion cafe24
-        "2",                  # org_evidence basis: heading
-        "Cafe24.com",         # org_evidence quote
-        "1",                  # primary_phishing_type: credential_collection (0 pw -> Check 5!)
-        "1",                  # identity_role: identity_claim
-        "1",                  # domain_role: first_party_identity (blocked by Check 4!)
-        "Xem [x](http://t)",  # evidence_note with ](http (Check 6!)
-        "n",                  # difficult_case: false
-        "2",                  # confidence: medium
-        "n",                  # Check 4 prompt: do not mark difficult_case
-        "3",                  # re-pick domain_role: user_content_hosting
-        "y",                  # Check 5 prompt: confirm ID-step despite 0 pw
-        "y",                  # Check 6 prompt: rewrite evidence_note
-        "Trang gia mao Cafe24 yeu cau nhap ID tren Google Sites.",
+        "1",                     # class_label: phishing
+        "1",                     # primary_org_status: identified
+        "Mây Trắng Lab",         # observed_service
+        "unknown",               # Check 1 blocked
+        "Mây Trắng Lab.com",     # Check 2 blocked -> suggest may_trang_lab
+        "y",                     # accept suggestion may_trang_lab
+        "2",                     # org_evidence basis: heading
+        "Mây Trắng Lab.com",     # org_evidence quote
+        "1",                     # primary_phishing_type: credential_collection (0 pw -> Check 5!)
+        "1",                     # identity_role: identity_claim
+        "1",                     # domain_role: first_party_identity (blocked by Check 4!)
+        "Xem [x](http://t)",     # evidence_note with ](http (Check 6!)
+        "n",                     # difficult_case: false
+        "2",                     # confidence: medium
+        "n",                     # Check 4 prompt: do not mark difficult_case
+        "3",                     # re-pick domain_role: user_content_hosting
+        "y",                     # Check 5 prompt: confirm ID-step despite 0 pw
+        "y",                     # Check 6 prompt: rewrite evidence_note
+        "Trang gia mao May Trang Lab yeu cau nhap ID tren Google Sites.",
     ]) + "\n"
 
     monkeypatch.setattr(sys, "stdin", io.StringIO(answers))
@@ -385,7 +438,7 @@ def test_annotate_cli_v12_interactive_blocks_and_warns(tmp_path: Path, monkeypat
     stdout_text = capsys.readouterr().out
     assert "[GUARD] Kiểm tra Codebook V1.2 (§9): ON" in stdout_text
     assert "[CHẶN V1.2 §3]" in stdout_text
-    assert "cafe24" in stdout_text
+    assert "may_trang_lab" in stdout_text
     assert "V1.2 §9.4" in stdout_text
     assert "V1.2 §9.5" in stdout_text
     assert "V1.2 §9.6" in stdout_text
@@ -393,7 +446,7 @@ def test_annotate_cli_v12_interactive_blocks_and_warns(tmp_path: Path, monkeypat
     lines = out_jsonl.read_text(encoding="utf-8").strip().splitlines()
     assert len(lines) == 1
     saved = json.loads(lines[0])
-    assert saved["primary_org"] == "cafe24"
+    assert saved["primary_org"] == "may_trang_lab"
     assert saved["domain_role"] == "user_content_hosting"
     assert saved["primary_phishing_type"] == "credential_collection"
     assert saved["sample_content_hash"] == compute_sample_content_hash(sample)
@@ -448,7 +501,8 @@ def test_calibration_v12_scaffold_integrity_and_fail_closed(tmp_path: Path) -> N
     manifest_path = scaffold_dir / "calibration_v1_2_manifest_scaffold.json"
     assert view_path.exists() and manifest_path.exists()
 
-    view_data = json.loads(view_path.read_text(encoding="utf-8"))
+    view_text = view_path.read_text(encoding="utf-8")
+    view_data = json.loads(view_text)
     manifest_data = json.loads(manifest_path.read_text(encoding="utf-8"))
     assert_no_label_leak(view_data)
     assert view_data["is_synthetic"] is True
@@ -456,6 +510,14 @@ def test_calibration_v12_scaffold_integrity_and_fail_closed(tmp_path: Path) -> N
     assert 6 <= len(view_data["samples"]) <= 8
     assert len({s["sample_id"] for s in view_data["samples"]}) == len(view_data["samples"])
     assert manifest_data["ready_for_annotation"] is False
+    assert manifest_data["dictionary_sha256"] == "7aa83b68fdb4bb288460c00523e38e0779e8cbeb81ae879e7a5d27e771fcd3b3"
+    assert manifest_data["cloud_bucket_proposal_applied"] is False
+    for hint in (
+        "No password is collected on this page before redirect",
+        "(ban biên tập độc lập)",
+        "Next step will verify your password",
+    ):
+        assert hint not in view_text
 
     # Fail-closed while pending
     with pytest.raises(ValueError, match="CHƯA NGHIỆM THU"):

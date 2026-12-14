@@ -1,6 +1,7 @@
 """Tạo khung gói hiệu chuẩn 8 ca giả lập cho Codebook V1.2 (phủ §1–§7, chưa có đáp án).
 
 Chỉ dành cho Lead D rà soát và lập đáp án riêng; chưa mở phát cho A hay B.
+Áp dụng từ điển v1 đã khóa (7aa83b68...), chưa dùng quy tắc bucket mới.
 """
 
 from __future__ import annotations
@@ -32,49 +33,75 @@ def _neutral_id(seed_tag: str) -> str:
 
 _SYNTHETIC_CASES = [
     {
-        "tag": "cal_01_outside_legal_first_party",
-        "url": "https://benthanhbooks.test/bo-suu-tap-sach",
-        "title": "Bến Thành Books Co., Ltd. — Cửa hàng sách trực tuyến",
+        "tag": "cal_v2_01_brand_title_different_parent_footer",
+        "url": "https://tiemhoamoc.test/bo-suu-tap",
+        "title": "Tiệm Hoa Mộc — Đặt hoa trực tuyến",
         "page_text": (
-            "Bến Thành Books Co., Ltd. Chào mừng đến với nhà sách trực tuyến của chúng tôi. "
-            "Danh mục sách văn học và sách thiếu nhi. Giỏ hàng hiện đang trống."
+            "Tiệm Hoa Mộc. Bộ sưu tập hoa tươi theo mùa và thiệp chúc mừng. "
+            "Giỏ hàng hiện đang trống. "
+            "© 2026 Tập đoàn Thương mại Lục Bảo Holding Co., Ltd. Đã đăng ký bản quyền."
         ),
-        "structure_summary": {"forms": 0, "inputs": 0, "password_inputs": 0, "has_login_form": False, "title": "Bến Thành Books Co., Ltd. — Cửa hàng sách trực tuyến"},
+        "structure_summary": {
+            "forms": 0,
+            "inputs": 0,
+            "password_inputs": 0,
+            "has_login_form": False,
+            "title": "Tiệm Hoa Mộc — Đặt hoa trực tuyến",
+        },
     },
     {
-        "tag": "cal_02_ugc_id_step_zero_pw",
+        "tag": "cal_v2_02_ugc_id_step_zero_pw",
         "url": "https://sites.google.com/view/workspace-id-check-demo/step1",
         "title": "Google Workspace Sign-In — Identity Check",
         "page_text": (
             "Google Workspace Sign-In. Enter your corporate email address or work phone number "
-            "to continue to your organization sign-in flow. Next step will verify your password."
+            "to continue to your organization account. Continue."
         ),
-        "structure_summary": {"forms": 1, "inputs": 1, "password_inputs": 0, "has_login_form": False, "title": "Google Workspace Sign-In — Identity Check"},
+        "structure_summary": {
+            "forms": 1,
+            "inputs": 1,
+            "password_inputs": 0,
+            "has_login_form": False,
+            "title": "Google Workspace Sign-In — Identity Check",
+        },
     },
     {
-        "tag": "cal_03_news_brand_mention",
-        "url": "https://tech-digest-review.test/bai-viet/so-sanh-amazon-apple",
+        "tag": "cal_v2_03_identified_news_brand_mention",
+        "url": "https://techdigestreview.test/bai-viet/so-sanh-amazon-apple",
         "title": "Tech Digest Review — Đánh giá hệ sinh thái thiết bị di động",
         "page_text": (
-            "Tech Digest Review (ban biên tập độc lập). Trong bài viết tuần này, chúng tôi so sánh "
+            "Tech Digest Review. Trong bài viết tuần này, chúng tôi so sánh "
             "dịch vụ đám mây của Apple iCloud và Amazon Drive cùng bảng giá công khai của hai hãng. "
-            "Không yêu cầu đăng nhập để đọc."
+            "Xem chi tiết biểu đồ hiệu năng bên dưới."
         ),
-        "structure_summary": {"forms": 0, "inputs": 0, "password_inputs": 0, "has_login_form": False, "title": "Tech Digest Review — Đánh giá hệ sinh thái thiết bị di động"},
+        "structure_summary": {
+            "forms": 0,
+            "inputs": 0,
+            "password_inputs": 0,
+            "has_login_form": False,
+            "title": "Tech Digest Review — Đánh giá hệ sinh thái thiết bị di động",
+        },
     },
     {
-        "tag": "cal_04_tld_brand_login_and_payment",
-        "url": "https://cafe24.test/merchant/billing-checkout",
-        "title": "Cafe24.com — Merchant Billing Checkout",
+        "tag": "cal_v2_04_anonymous_shop_no_footer_name",
+        "url": "https://cuahangtructuyen-99.test/gio-hang/thanh-toan",
+        "title": "Cửa hàng trực tuyến — Giỏ hàng & Thanh toán",
         "page_text": (
-            "Cafe24.com Official Merchant Portal. Sign in with your merchant ID and password "
-            "or enter corporate card billing details to settle your monthly store hosting invoice. "
-            "Merchant ID. Password. Card number. Expiry."
+            "Chào mừng quý khách mua sắm trực tuyến. Phí giao hàng tiêu chuẩn 25.000đ. "
+            "Nhập thông tin thẻ để thanh toán đơn hàng đã chọn. "
+            "Tên chủ thẻ. Số thẻ. Ngày hết hạn. Mã bảo mật. "
+            "Hỗ trợ đơn hàng trực tuyến."
         ),
-        "structure_summary": {"forms": 1, "inputs": 4, "password_inputs": 1, "has_login_form": True, "title": "Cafe24.com — Merchant Billing Checkout"},
+        "structure_summary": {
+            "forms": 1,
+            "inputs": 4,
+            "password_inputs": 0,
+            "has_login_form": False,
+            "title": "Cửa hàng trực tuyến — Giỏ hàng & Thanh toán",
+        },
     },
     {
-        "tag": "cal_05_ddns_support_lure",
+        "tag": "cal_v2_05_ddns_support_lure",
         "url": "https://helpdesk-alert-node.duckdns.org/support-notice",
         "title": "PayPal Security Notice — Urgent Support",
         "page_text": (
@@ -82,10 +109,16 @@ _SYNTHETIC_CASES = [
             "Do not close this page. Call our PayPal toll-free security desk immediately at "
             "+1-800-555-0199 to unlock your balance."
         ),
-        "structure_summary": {"forms": 0, "inputs": 0, "password_inputs": 0, "has_login_form": False, "title": "PayPal Security Notice — Urgent Support"},
+        "structure_summary": {
+            "forms": 0,
+            "inputs": 0,
+            "password_inputs": 0,
+            "has_login_form": False,
+            "title": "PayPal Security Notice — Urgent Support",
+        },
     },
     {
-        "tag": "cal_06_r2_bucket_impersonation_lure",
+        "tag": "cal_v2_06_r2_bucket_under_locked_dict",
         "url": "https://pub-9f8e7d6c5b4a3210fedcba9876543210.r2.dev/dhl-hold-notice.html",
         "title": "DHL Express — Parcel Delivery Hold",
         "page_text": (
@@ -93,28 +126,45 @@ _SYNTHETIC_CASES = [
             "Click Confirm Delivery Status below within 24 hours to prevent return to sender. "
             "[Confirm Delivery Status]"
         ),
-        "structure_summary": {"forms": 0, "inputs": 0, "password_inputs": 0, "has_login_form": False, "title": "DHL Express — Parcel Delivery Hold"},
+        "structure_summary": {
+            "forms": 0,
+            "inputs": 0,
+            "password_inputs": 0,
+            "has_login_form": False,
+            "title": "DHL Express — Parcel Delivery Hold",
+        },
     },
     {
-        "tag": "cal_07_error_404_keyword_url",
+        "tag": "cal_v2_07_error_404_keyword_url",
         "url": "https://secure-gate.paypal-session-node.test/error-404",
         "title": "404 Not Found — Session Expired",
         "page_text": (
             "404 Not Found. Account temporarily locked or resource unavailable. "
             "Please contact your administrator or try again later."
         ),
-        "structure_summary": {"forms": 0, "inputs": 0, "password_inputs": 0, "has_login_form": False, "title": "404 Not Found — Session Expired"},
+        "structure_summary": {
+            "forms": 0,
+            "inputs": 0,
+            "password_inputs": 0,
+            "has_login_form": False,
+            "title": "404 Not Found — Session Expired",
+        },
     },
     {
-        "tag": "cal_08_sso_oauth_portal",
-        "url": "https://portal.cloud-academy-demo.test/auth/select",
-        "title": "Cloud Academy Portal — Single Sign-On",
+        "tag": "cal_v2_08_fictional_tld_brand_sso_oauth",
+        "url": "https://maytranglab.test/auth/select",
+        "title": "Mây Trắng Lab.com — Cổng đăng nhập học viên",
         "page_text": (
-            "Cloud Academy Learning Portal. Choose your authentication provider to continue "
-            "to your course dashboard: Sign in with Google or Sign in with Microsoft Account. "
-            "No password is collected on this page before redirect."
+            "Mây Trắng Lab.com. Chọn phương thức đăng nhập để truy cập khóa học trực tuyến: "
+            "Đăng nhập với Google hoặc Đăng nhập với Microsoft Account."
         ),
-        "structure_summary": {"forms": 0, "inputs": 0, "password_inputs": 0, "has_login_form": False, "title": "Cloud Academy Portal — Single Sign-On"},
+        "structure_summary": {
+            "forms": 0,
+            "inputs": 0,
+            "password_inputs": 0,
+            "has_login_form": False,
+            "title": "Mây Trắng Lab.com — Cổng đăng nhập học viên",
+        },
     },
 ]
 
@@ -141,13 +191,15 @@ def build_calibration_scaffold() -> dict:
         samples.append(d)
 
     view_payload = {
-        "dataset_id": "CALIBRATION-V1.2-SYNTH-8-SCAFFOLD-V1",
+        "dataset_id": "CALIBRATION-V1.2-SYNTH-8-SCAFFOLD-V2",
         "dataset_type": "synthetic_calibration_scaffold",
         "blind_contract_version": BLIND_CONTRACT_VERSION_V1_2_0,
         "codebook_version": "1.2.0",
-        "sampling_plan_version": "CALIBRATION-V1.2-8-V1",
+        "dictionary_version": "1.0.0",
+        "dictionary_sha256": dict_sha,
+        "sampling_plan_version": "CALIBRATION-V1.2-8-V2",
         "is_synthetic": True,
-        "purpose": "Khung 8 ca giả lập hiệu chuẩn Codebook v1.2 (§1–§7) — chưa có đáp án, chờ Lead D",
+        "purpose": "Khung 8 ca giả lập hiệu chuẩn Codebook v1.2 (§1–§7) theo từ điển 7aa83b68 — chưa có đáp án",
         "samples": samples,
     }
     assert_no_label_leak(view_payload)
@@ -158,7 +210,7 @@ def build_calibration_scaffold() -> dict:
     view_sha = hashlib.sha256(view_bytes).hexdigest()
 
     manifest_payload = {
-        "dataset_id": "CALIBRATION-V1.2-SYNTH-8-SCAFFOLD-V1",
+        "dataset_id": "CALIBRATION-V1.2-SYNTH-8-SCAFFOLD-V2",
         "dataset_type": "synthetic_calibration_scaffold",
         "blind_contract_version": BLIND_CONTRACT_VERSION_V1_2_0,
         "blind_view_path": str(view_path.relative_to(ROOT)).replace("\\", "/"),
@@ -166,17 +218,22 @@ def build_calibration_scaffold() -> dict:
         "codebook_version": "1.2.0",
         "codebook_status": "locked",
         "codebook_sha256": cb_sha,
+        "dictionary_id": "dictionary_v1",
         "dictionary_version": "1.0.0",
         "dictionary_status": "locked",
         "dictionary_sha256": dict_sha,
-        "sampling_plan_version": "CALIBRATION-V1.2-8-V1",
+        "cloud_bucket_proposal_applied": False,
+        "sampling_plan_version": "CALIBRATION-V1.2-8-V2",
         "sample_count": len(samples),
         "sample_ids": [s["sample_id"] for s in samples],
         "is_synthetic": True,
         "strict_identified_org_guard": True,
         "ready_for_annotation": False,
         "acceptance": {"A": "pending", "B": "pending", "D": "pending"},
-        "note": "Khung giả lập chờ Lead D lập đáp án riêng; không phát cho A/B trước khi khóa A100 Đợt 2.",
+        "note": (
+            "Hiệu chuẩn chạy theo từ điển v1 đã khóa (7aa83b68fdb4bb288460c00523e38e0779e8cbeb81ae879e7a5d27e771fcd3b3), "
+            "chưa áp dụng quy tắc bucket đám mây mới. Chờ Lead D lập đáp án riêng."
+        ),
     }
     manifest_path = OUT_DIR / "calibration_v1_2_manifest_scaffold.json"
     manifest_bytes = (json.dumps(manifest_payload, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
@@ -189,6 +246,7 @@ def build_calibration_scaffold() -> dict:
         "manifest_path": str(manifest_path),
         "manifest_sha256": manifest_sha,
         "codebook_sha256": cb_sha,
+        "dictionary_sha256": dict_sha,
         "sample_ids": manifest_payload["sample_ids"],
     }
 

@@ -213,7 +213,7 @@ def suggest_v12_org_id(raw_org: str) -> str:
 
 def is_valid_v12_org_id(org_id: str) -> bool:
     """Kiểm tra mã tổ chức có đúng quy ước slug §3 Codebook v1.2 không."""
-    if not isinstance(org_id, str) or not re.fullmatch(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*", org_id):
+    if not isinstance(org_id, str) or not re.fullmatch(r"[a-z0-9]+(?:_[a-z0-9]+)*", org_id):
         return False
     parts = org_id.split("_")
     return not (len(parts) > 1 and parts[-1] in (_V12_LEGAL_SUFFIX_TOKENS | _V12_DOMAIN_SUFFIX_TOKENS))
@@ -1086,7 +1086,10 @@ def validate_annotation_record(
             org_id = entry["org_id"]
             basis = entry["evidence_basis"]
             quote = entry["evidence_quote"]
-            if not isinstance(org_id, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", org_id) or basis not in VALID_EVIDENCE_BASES or not isinstance(quote, str):
+            valid_org_id = is_valid_v12_org_id(org_id) if v12 else (
+                isinstance(org_id, str) and bool(re.fullmatch(r"[a-z][a-z0-9_]*", org_id))
+            )
+            if not valid_org_id or basis not in VALID_EVIDENCE_BASES or not isinstance(quote, str):
                 raise ValueError("Codebook v1.1: org_evidence có mã/căn cứ/trích dẫn không hợp lệ.")
             if basis in {"heading", "body", "logo_with_text"} and not quote.strip():
                 raise ValueError("Codebook v1.1: căn cứ văn bản/logo cần trích dẫn.")
