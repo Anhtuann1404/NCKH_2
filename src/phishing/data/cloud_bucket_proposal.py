@@ -10,7 +10,6 @@ from typing import Any, Dict
 from urllib.parse import urlparse
 
 _R2_PUB_RE = re.compile(r"^(pub-[a-f0-9]{32})\.r2\.dev$")
-_R2_ACCT_RE = re.compile(r"^([a-z0-9][a-z0-9.-]{1,61}[a-z0-9])\.([a-f0-9]{32})\.r2\.dev$")
 _S3_VHOST_RE = re.compile(r"^([a-z0-9][a-z0-9.-]{1,61}[a-z0-9])\.s3(?:[.-][a-z0-9-]+)?\.amazonaws\.com$")
 _S3_PATH_HOST_RE = re.compile(r"^s3(?:[.-][a-z0-9-]+)?\.amazonaws\.com$")
 _GCS_VHOST_RE = re.compile(r"^([a-z0-9][a-z0-9._-]{1,61}[a-z0-9])\.storage\.googleapis\.com$")
@@ -29,8 +28,6 @@ def classify_public_cloud_bucket_url(url: str) -> Dict[str, Any]:
 
     if m := _R2_PUB_RE.fullmatch(host):
         return {"domain_role": "user_content_hosting", "provider": "cloudflare_r2", "tenant_key": f"tenant:r2:{m.group(1)}", "reason": "r2_pub_bucket_subdomain"}
-    if m := _R2_ACCT_RE.fullmatch(host):
-        return {"domain_role": "user_content_hosting", "provider": "cloudflare_r2", "tenant_key": f"tenant:r2:{m.group(2)}:{m.group(1)}", "reason": "r2_account_bucket_subdomain"}
 
     if m := _S3_VHOST_RE.fullmatch(host):
         return {"domain_role": "user_content_hosting", "provider": "aws_s3", "tenant_key": f"tenant:s3:{m.group(1)}", "reason": "s3_virtual_hosted_bucket"}

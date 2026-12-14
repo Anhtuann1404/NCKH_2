@@ -405,7 +405,6 @@ def test_annotate_cli_v12_interactive_blocks_and_warns(tmp_path: Path, monkeypat
     ("url", "expected_provider"),
     [
         ("https://pub-0123456789abcdef0123456789abcdef.r2.dev/login.html", "cloudflare_r2"),
-        ("https://my-bucket.0123456789abcdef0123456789abcdef.r2.dev/doc.html", "cloudflare_r2"),
         ("https://portal-assets.s3.us-east-1.amazonaws.com/form.html", "aws_s3"),
         ("https://s3.amazonaws.com/portal-assets/form.html", "aws_s3"),
         ("https://storage.googleapis.com/demo-bucket/page.html", "gcs"),
@@ -426,6 +425,7 @@ def test_cloud_bucket_proposal_positive_tenant_scoped(url: str, expected_provide
     [
         "https://r2.dev/",
         "https://login.r2.dev/verify",
+        "https://my-bucket.0123456789abcdef0123456789abcdef.r2.dev/doc.html",
         "https://pub-0123456789abcdef0123456789abcdef.r2.dev.evil.test/",
         "https://s3.amazonaws.com/",
         "https://storage.googleapis.com/",
