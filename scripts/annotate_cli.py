@@ -50,10 +50,22 @@ from phishing.annotation.blind_view import (
     assert_pilot_review_status,
     default_pilot_manifest_path,
     derive_catalog_status,
+    evaluate_v12_section9_checks,
+    is_valid_v12_org_id,
     load_dictionary_alias_lookup,
     resolve_batch2_org_guard_from_manifest,
     suggest_canonical_org_id,
+    suggest_v12_org_id,
 )
+
+
+def _default_codebook_filename(version: str) -> str:
+    norm = str(version or "").lstrip("v")
+    if norm.startswith("1.2."):
+        return "CODEBOOK_V1_2.md"
+    if norm.startswith("1.1."):
+        return "CODEBOOK_V1_1.md"
+    return "CODEBOOK_V1.md"
 
 
 def _confirm_alias_if_matched(
@@ -79,25 +91,74 @@ def _confirm_alias_if_matched(
     return entered
 
 
+def _validate_and_normalize_single_org_input(
+    raw_value: str,
+    *,
+    timer: Optional[PausableTimer],
+    strict_org_guard: bool,
+    alias_lookup: Dict[str, str],
+    v12: bool = False,
+) -> Optional[str]:
+    """Chuẩn hóa và kiểm tra §9.1-§9.2 cho một mã tổ chức; trả None nếu bị chặn."""
+    entered = str(raw_value or "").strip()
+    if (strict_org_guard or v12) and entered.casefold() in FORBIDDEN_IDENTIFIED_ORG_CODES:
+        print(
+            "[CHẶN] Không được nhập 'unknown', chuỗi rỗng hoặc placeholder khi đã xác định tổ chức; "
+            "hãy nhập mã chuẩn/slug cụ thể (hoặc hủy phiên để chọn đúng trạng thái unknown/no_clear_target)."
+        )
+        return None
+    if (strict_org_guard or v12) and alias_lookup:
+        canonical = suggest_canonical_org_id(entered.casefold(), alias_lookup)
+        if canonical and canonical != entered:
+            confirm = prompt_text_input(
+                f"[GỢI Ý TỪ ĐIỂN KHÓA] Mã vừa nhập '{entered}' khớp alias/dịch vụ của '{canonical}'. "
+                f"Chuẩn hóa thành '{canonical}'? [Y/n]",
+                default_val="y",
+                timer=timer,
+            ).strip().lower()
+            if confirm in {"y", "yes"}:
+                return canonical
+    if v12:
+        if not is_valid_v12_org_id(entered):
+            suggested = suggest_v12_org_id(entered)
+            print(
+                f"[CHẶN V1.2 §3] Mã '{entered}' chưa đúng quy ước (chữ thường ASCII không dấu, nối bằng '_', bỏ hậu tố pháp lý/tên miền)."
+            )
+            if suggested and is_valid_v12_org_id(suggested):
+                confirm = prompt_text_input(
+                    f"[GỢI Ý V1.2 §3] Dùng mã chuẩn '{suggested}'? [Y/n]",
+                    default_val="y",
+                    timer=timer,
+                ).strip().lower()
+                if confirm in {"y", "yes"}:
+                    return suggested
+            return None
+        return entered
+    return _confirm_alias_if_matched(
+        entered.lower(), timer=timer, strict_org_guard=strict_org_guard, alias_lookup=alias_lookup
+    )
+
+
 def _prompt_org_code_with_guard(
     prompt_label: str,
     *,
     timer: Optional[PausableTimer],
     strict_org_guard: bool,
     alias_lookup: Dict[str, str],
+    v12: bool = False,
 ) -> str:
-    """Nhập mã tổ chức và chỉ kiểm tra placeholder / gợi ý alias trên mã vừa nhập."""
+    """Nhập mã tổ chức và kiểm tra placeholder / quy ước slug §3 / gợi ý alias."""
     while True:
-        entered = prompt_text_input(prompt_label, timer=timer).strip().lower()
-        if strict_org_guard and entered in FORBIDDEN_IDENTIFIED_ORG_CODES:
-            print(
-                "[CHẶN ĐỢT 2] Không được nhập 'unknown' hoặc placeholder khi đã xác định tổ chức; "
-                "hãy nhập mã chuẩn/slug cụ thể (hoặc hủy phiên để chọn đúng trạng thái unknown/no_clear_target)."
-            )
-            continue
-        return _confirm_alias_if_matched(
-            entered, timer=timer, strict_org_guard=strict_org_guard, alias_lookup=alias_lookup
+        entered = prompt_text_input(prompt_label, timer=timer)
+        normalized = _validate_and_normalize_single_org_input(
+            entered,
+            timer=timer,
+            strict_org_guard=strict_org_guard,
+            alias_lookup=alias_lookup,
+            v12=v12,
         )
+        if normalized is not None:
+            return normalized
 
 
 CLASS_LABEL_CHOICES = {
@@ -539,7 +600,7 @@ def validate_manifest_preflight(
 
     # 2. Mã băm tệp Codebook docs/CODEBOOK_V1.md (codebook_sha256) và kiểm tra nội dung thực tế
     manifest_cb_hash = str(manifest_data["codebook_sha256"]).strip()
-    default_cb_name = "CODEBOOK_V1_1.md" if manifest_cb_ver.lstrip("v").startswith("1.1.") else "CODEBOOK_V1.md"
+    default_cb_name = _default_codebook_filename(manifest_cb_ver)
     actual_cb_path = codebook_path or (PROJECT_ROOT / "docs" / default_cb_name)
     if not actual_cb_path.exists():
         raise FileNotFoundError(
@@ -732,6 +793,105 @@ def validate_manifest_preflight(
     return manifest_data
 
 
+def _resolve_v12_checks_interactive(
+    *,
+    sample: Dict[str, Any],
+    c_label: str,
+    p_org_status: str,
+    org_targets: List[str],
+    primary_org: str,
+    id_role: str,
+    dom_role: str,
+    evidence: str,
+    is_diff: bool,
+    phishing_type: Optional[str],
+    timer: Optional[PausableTimer],
+) -> tuple[str, str, str, bool, Optional[str]]:
+    """Áp dụng 6 kiểm tra §9 Codebook v1.2 trong phiên gán nhãn tương tác."""
+    structure_summary = sample.get("structure_summary")
+    warned_note = False
+    warned_cred_no_pw = False
+    warned_id_role = False
+
+    while True:
+        candidate = {
+            "class_label": c_label,
+            "primary_org_status": p_org_status,
+            "org_targets": org_targets,
+            "primary_org": primary_org,
+            "identity_role": id_role,
+            "domain_role": dom_role,
+            "evidence_note": evidence,
+            "difficult_case": is_diff,
+            "primary_phishing_type": phishing_type,
+        }
+        blocking, warnings = evaluate_v12_section9_checks(candidate, structure_summary=structure_summary)
+
+        if any("§9.3" in w for w in warnings) and not warned_id_role:
+            warned_id_role = True
+            for w in warnings:
+                if "§9.3" in w:
+                    print(w)
+            ans = prompt_text_input(
+                "Bật difficult_case để giữ tổ hợp ngoài bảng §4? [y/N]",
+                default_val="n",
+                timer=timer,
+            ).strip().lower()
+            if ans in {"y", "yes"}:
+                is_diff = True
+            else:
+                id_role = prompt_choice("Chọn lại vai trò danh tính trên trang", IDENTITY_ROLE_CHOICES, timer=timer)
+            continue
+
+        if any("§9.4" in b for b in blocking):
+            for b in blocking:
+                if "§9.4" in b:
+                    print(b)
+            ans = prompt_text_input(
+                "Nghi miền chính chủ bị xâm nhập (bật difficult_case và chuyển QC)? [y/N]",
+                default_val="n",
+                timer=timer,
+            ).strip().lower()
+            if ans in {"y", "yes"}:
+                is_diff = True
+            else:
+                dom_role = prompt_choice("Chọn lại vai trò tên miền", DOMAIN_ROLE_CHOICES, timer=timer)
+            continue
+
+        if any("§9.5" in w for w in warnings) and not warned_cred_no_pw:
+            warned_cred_no_pw = True
+            for w in warnings:
+                if "§9.5" in w:
+                    print(w)
+            ans = prompt_text_input(
+                "Xác nhận trang có bước nhập ID/email/SĐT tài khoản đang bị mạo danh? [Y/n]",
+                default_val="y",
+                timer=timer,
+            ).strip().lower()
+            if ans not in {"y", "yes"}:
+                phishing_type = prompt_choice("Chọn lại kiểu phishing quan sát được", PHISHING_TYPE_CHOICES, timer=timer)
+                continue
+
+        if any("§9.6" in w for w in warnings) and not warned_note:
+            warned_note = True
+            for w in warnings:
+                if "§9.6" in w:
+                    print(w)
+            ans = prompt_text_input(
+                "Loại bỏ liên kết Markdown và nhập lại evidence_note? [Y/n]",
+                default_val="y",
+                timer=timer,
+            ).strip().lower()
+            if ans in {"y", "yes"}:
+                evidence = prompt_text_input("Nhập lại ghi chú bằng chứng (văn bản thuần)", required=True, timer=timer)
+                warned_note = False
+                continue
+
+        break
+
+    return id_role, dom_role, evidence, is_diff, phishing_type
+
+
 def annotate_interactive_session(
     annotator_id: str,
     input_path: Path,
@@ -817,7 +977,7 @@ def annotate_interactive_session(
     codebook_hash = str(data.get("codebook_sha256") or data.get("codebook_hash") or "")
     if not codebook_hash:
         cb_version_hint = str((manifest_data or {}).get("codebook_version") or data.get("codebook_version") or "")
-        default_cb_name = "CODEBOOK_V1_1.md" if cb_version_hint.lstrip("v").startswith("1.1.") else "CODEBOOK_V1.md"
+        default_cb_name = _default_codebook_filename(cb_version_hint)
         cb_path = codebook_path or (PROJECT_ROOT / "docs" / default_cb_name)
         if cb_path.exists():
             codebook_hash = hashlib.sha256(cb_path.read_bytes()).hexdigest()
@@ -856,6 +1016,8 @@ def annotate_interactive_session(
     print(f"\n[START] Khởi động phiên gán nhãn cho Thành viên: {annotator_id}")
     print(f"[PACKAGE] Dataset ID: {dataset_id} | Type: {data.get('dataset_type', 'blind_view')}")
     print(f"[GUARD] Chốt chặn placeholder Đợt 2 (strict_identified_org_guard): {'ON' if strict_org_guard else 'OFF'}")
+    if verified_cb_version.lstrip("v").startswith("1.2."):
+        print("[GUARD] Kiểm tra Codebook V1.2 (§9): ON")
     if is_synthetic:
         print(f"[CHÚ Ý] Đây là gói dữ liệu MÔ PHỎNG ({data.get('purpose', '')})")
     print(f"[SAMPLES] Tổng số mẫu: {total_samples} | Đã hoàn thành: {len(done_ids)} | Còn lại: {len(remaining_samples)}")
@@ -897,7 +1059,9 @@ def annotate_interactive_session(
             )
         if not isinstance(codebook_version, str) or not codebook_version.strip():
             raise ValueError("Thiếu codebook_version trong metadata hoặc tham số CLI.")
-        v11 = codebook_version.lstrip("v").startswith("1.1.")
+        cb_ver_norm = codebook_version.lstrip("v")
+        v11 = cb_ver_norm.startswith(("1.1.", "1.2."))
+        v12 = cb_ver_norm.startswith("1.2.")
         if is_main_120:
             random_subset = None
         else:
@@ -963,6 +1127,7 @@ def annotate_interactive_session(
             validated_record = validate_annotation_record(
                 record_dict,
                 strict_identified_org_guard=strict_org_guard,
+                structure_summary=sample.get("structure_summary"),
             )
             with open(actual_output_path, "a", encoding="utf-8", newline="\n") as out_f:
                 out_f.write(json.dumps(validated_record.to_dict(), ensure_ascii=False) + "\n")
@@ -989,21 +1154,47 @@ def annotate_interactive_session(
                 obs_service = prompt_text_input(f"{step}. Tên dịch vụ quan sát tự do (Enter để bỏ trống)", default_val="None", timer=timer)
                 step += 1
 
-                alias_lookup = load_dictionary_alias_lookup(dictionary_path) if strict_org_guard else {}
+                alias_lookup = load_dictionary_alias_lookup(dictionary_path) if (strict_org_guard or v12) else {}
                 if p_org_status == "identified":
                     primary_org = _prompt_org_code_with_guard(
                         f"{step}. Mã tổ chức chính chuẩn hóa",
                         timer=timer,
                         strict_org_guard=strict_org_guard,
                         alias_lookup=alias_lookup,
+                        v12=v12,
                     )
                     step += 1
                     org_targets = [primary_org] if primary_org else []
                 elif p_org_status == "multi_target":
                     primary_org = "unknown"
                     while True:
-                        targets_input = prompt_text_input(f"{step}. Các mã tổ chức ngang hàng (phân tách bằng dấu phẩy)", timer=timer).lower()
+                        targets_input = prompt_text_input(
+                            f"{step}. Các mã tổ chức ngang hàng (phân tách bằng dấu phẩy)", timer=timer
+                        )
+                        if not v12:
+                            targets_input = targets_input.lower()
                         raw_targets = [t.strip() for t in targets_input.split(",") if t.strip()]
+                        if len(raw_targets) < 2:
+                            print("[CHẶN] multi_target yêu cầu tối thiểu 2 mã tổ chức (phân tách bằng dấu phẩy).")
+                            continue
+                        if v12:
+                            validated_targets: List[str] = []
+                            for raw_t in raw_targets:
+                                norm_t = _validate_and_normalize_single_org_input(
+                                    raw_t,
+                                    timer=timer,
+                                    strict_org_guard=strict_org_guard,
+                                    alias_lookup=alias_lookup,
+                                    v12=True,
+                                )
+                                if norm_t is None:
+                                    validated_targets = []
+                                    break
+                                validated_targets.append(norm_t)
+                            if not validated_targets:
+                                continue
+                            org_targets = validated_targets
+                            break
                         if strict_org_guard and any(t in FORBIDDEN_IDENTIFIED_ORG_CODES for t in raw_targets):
                             print("[CHẶN ĐỢT 2] Các mã trong multi_target không được chứa placeholder ('unknown', 'none', ...).")
                             continue
@@ -1063,6 +1254,20 @@ def annotate_interactive_session(
 
                 confidence = prompt_choice(f"{step}. Độ tin cậy tự đánh giá", CONFIDENCE_CHOICES, timer=timer)
                 step += 1
+                if v12:
+                    id_role, dom_role, evidence, is_diff, phishing_type = _resolve_v12_checks_interactive(
+                        sample=sample,
+                        c_label=c_label,
+                        p_org_status=p_org_status,
+                        org_targets=org_targets,
+                        primary_org=primary_org,
+                        id_role=id_role,
+                        dom_role=dom_role,
+                        evidence=evidence,
+                        is_diff=is_diff,
+                        phishing_type=phishing_type,
+                        timer=timer,
+                    )
             else:
                 cat_status = prompt_choice(f"{step}. Tình trạng từ điển", CATALOG_STATUS_CHOICES, timer=timer)
                 step += 1
@@ -1143,6 +1348,7 @@ def annotate_interactive_session(
                 record_dict,
                 catalog_org_ids=catalog_ids,
                 strict_identified_org_guard=strict_org_guard,
+                structure_summary=sample.get("structure_summary"),
             )
 
             # Ghi nối tiếp ngay vào tệp JSON Lines

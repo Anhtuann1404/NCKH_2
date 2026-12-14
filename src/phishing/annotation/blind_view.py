@@ -24,7 +24,8 @@ import json
 import math
 from pathlib import Path
 import re
-from typing import Any, Dict, List, Literal, Optional, Sequence, Set, Tuple
+from typing import Any, Dict, List, Literal, Mapping, Optional, Sequence, Set, Tuple
+import unicodedata
 from urllib.parse import urljoin, urlparse
 
 from phishing.preprocessing.html import clean_html
@@ -173,6 +174,126 @@ FORBIDDEN_IDENTIFIED_ORG_CODES = frozenset({
     "na",
     "n/a",
 })
+
+V12_EXPECTED_IDENTITY_ROLES: Dict[str, Set[str]] = {
+    "identified": {"identity_claim"},
+    "multi_target": {"identity_claim"},
+    "no_clear_target": {"mention_only", "unclear"},
+    "unknown": {"unclear"},
+}
+V12_BLOCKED_PHISHING_IDENTITY_DOMAIN_ROLES: Set[str] = frozenset({
+    "first_party_identity",
+    "first_party_content",
+    "authorized_service",
+})
+_V12_LEGAL_SUFFIX_TOKENS: Set[str] = frozenset({
+    "inc", "ltd", "llc", "pty", "co", "jsc", "tnhh",
+    "corp", "corporation", "gmbh", "plc", "company", "limited",
+    "sa", "ag", "bv", "nv",
+})
+_V12_DOMAIN_SUFFIX_TOKENS: Set[str] = frozenset({
+    "com", "vn", "net", "org", "io", "dev", "app", "info", "biz", "edu", "gov",
+})
+_V12_ORG_TLD_RE = re.compile(
+    r"\.(?:com|vn|net|org|io|co|uk|us|jp|kr|sg|dev|app|info|biz|edu|gov)(?:\.[a-z]{2})?(?![a-z0-9])"
+)
+_V12_MARKDOWN_LINK_RE = re.compile(r"\]\s*\(\s*http", re.IGNORECASE)
+
+
+def suggest_v12_org_id(raw_org: str) -> str:
+    """Chuyển tên thương hiệu tự do thành slug chuẩn §3 Codebook v1.2."""
+    text = str(raw_org or "").replace("đ", "d").replace("Đ", "d")
+    text = "".join(ch for ch in unicodedata.normalize("NFKD", text) if not unicodedata.combining(ch))
+    text = _V12_ORG_TLD_RE.sub("", text.lower())
+    tokens = re.findall(r"[a-z0-9]+", text)
+    while len(tokens) > 1 and tokens[-1] in (_V12_LEGAL_SUFFIX_TOKENS | _V12_DOMAIN_SUFFIX_TOKENS):
+        tokens.pop()
+    return "_".join(tokens)
+
+
+def is_valid_v12_org_id(org_id: str) -> bool:
+    """Kiểm tra mã tổ chức có đúng quy ước slug §3 Codebook v1.2 không."""
+    if not isinstance(org_id, str) or not re.fullmatch(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*", org_id):
+        return False
+    parts = org_id.split("_")
+    return not (len(parts) > 1 and parts[-1] in (_V12_LEGAL_SUFFIX_TOKENS | _V12_DOMAIN_SUFFIX_TOKENS))
+
+
+def evaluate_v12_section9_checks(
+    data: Mapping[str, Any],
+    *,
+    structure_summary: Mapping[str, Any] | None = None,
+) -> Tuple[List[str], List[str]]:
+    """Chạy 6 kiểm tra §9 Codebook v1.2; trả về (blocking_errors, warnings)."""
+    blocking: List[str] = []
+    warnings: List[str] = []
+
+    p_status = str(data.get("primary_org_status") or "").strip()
+    org_targets_raw = data.get("org_targets")
+    org_targets = [str(x).strip() for x in org_targets_raw] if isinstance(org_targets_raw, list) else []
+    codes_to_check = [str(data.get("primary_org") or "").strip()] if p_status == "identified" else org_targets
+
+    if p_status in {"identified", "multi_target"}:
+        if p_status == "identified" and (
+            not codes_to_check or codes_to_check[0].casefold() in FORBIDDEN_IDENTIFIED_ORG_CODES
+        ):
+            blocking.append(
+                "V1.2 §9.1 [CHẶN]: Đã chọn 'identified' thì cấm mã rỗng hoặc giá trị giữ chỗ ('unknown', 'none', 'n/a', ...)."
+            )
+        elif p_status == "multi_target" and (
+            len(codes_to_check) < 2 or any(c.casefold() in FORBIDDEN_IDENTIFIED_ORG_CODES for c in codes_to_check)
+        ):
+            blocking.append(
+                "V1.2 §9.1 [CHẶN]: Đã chọn 'multi_target' thì mọi mã phải cụ thể (tối thiểu 2 mã), cấm rỗng hoặc giá trị giữ chỗ."
+            )
+        for code in codes_to_check:
+            if code and code.casefold() not in FORBIDDEN_IDENTIFIED_ORG_CODES and not is_valid_v12_org_id(code):
+                suggested = suggest_v12_org_id(code)
+                hint = f" Gợi ý dạng đúng: '{suggested}'." if suggested and suggested != code else ""
+                blocking.append(
+                    f"V1.2 §9.2 [CHẶN]: Mã tổ chức '{code}' không theo quy ước §3 (chữ thường ASCII không dấu, nối bằng '_', bỏ hậu tố pháp lý/tên miền).{hint}"
+                )
+
+    difficult_case = bool(data.get("difficult_case"))
+    id_role = str(data.get("identity_role") or "").strip()
+    expected_id_roles = V12_EXPECTED_IDENTITY_ROLES.get(p_status, set())
+    if expected_id_roles and id_role not in expected_id_roles and not difficult_case:
+        warnings.append(
+            f"V1.2 §9.3 [CẢNH BÁO]: identity_role='{id_role}' không khớp bảng §4 cho primary_org_status='{p_status}' "
+            f"(kỳ vọng: {sorted(expected_id_roles)}) khi chưa bật difficult_case."
+        )
+
+    c_label = str(data.get("class_label") or "").strip()
+    dom_role = str(data.get("domain_role") or "").strip()
+    if (
+        c_label == "phishing"
+        and id_role == "identity_claim"
+        and dom_role in V12_BLOCKED_PHISHING_IDENTITY_DOMAIN_ROLES
+        and not difficult_case
+    ):
+        blocking.append(
+            f"V1.2 §9.4 [CHẶN]: phishing + identity_claim không thể đi với domain_role='{dom_role}' (chỉ cho phép user_content_hosting hoặc unverified), trừ khi bật difficult_case để chuyển QC."
+        )
+
+    p_type = data.get("primary_phishing_type")
+    pw_inputs = None
+    if isinstance(structure_summary, Mapping) and structure_summary.get("password_inputs") is not None:
+        try:
+            pw_inputs = int(structure_summary["password_inputs"])
+        except (TypeError, ValueError):
+            pw_inputs = None
+    if c_label == "phishing" and p_type == "credential_collection" and pw_inputs == 0:
+        warnings.append(
+            "V1.2 §9.5 [CẢNH BÁO]: Chọn 'credential_collection' nhưng DOM có 0 ô mật khẩu — hỏi lại có bước nhập ID/email/SĐT tài khoản không?"
+        )
+
+    ev_note = str(data.get("evidence_note") or "")
+    if _V12_MARKDOWN_LINK_RE.search(ev_note):
+        warnings.append(
+            "V1.2 §9.6 [CẢNH BÁO]: evidence_note có dạng liên kết Markdown '](http' — quy ước §8 yêu cầu chỉ viết văn bản thuần, không chèn liên kết."
+        )
+
+    return blocking, warnings
 
 
 def resolve_batch2_org_guard_from_manifest(manifest_data: Dict[str, Any]) -> bool:
@@ -347,8 +468,8 @@ def assert_no_label_leak(data: Any, path: str = "root", is_main_context: bool = 
                     f"Blind sample chỉ được phép chứa: {sorted(list(current_allowlist))}."
                 )
             assert_neutral_sample_id(data["sample_id"])
-            if str(data.get("codebook_version") or "").lstrip("v").startswith("1.1.") and "translation_provided" not in data:
-                raise ValueError(f"LỖI BẢN DỊCH: Mẫu v1.1 tại '{path}' thiếu translation_provided.")
+            if str(data.get("codebook_version") or "").lstrip("v").startswith(("1.1.", "1.2.")) and "translation_provided" not in data:
+                raise ValueError(f"LỖI BẢN DỊCH: Mẫu v1.1+ tại '{path}' thiếu translation_provided.")
             if "translation_provided" in data:
                 provided = data["translation_provided"]
                 if type(provided) is not bool:
@@ -555,7 +676,7 @@ class BlindSample:
                 "translation_tool_version": self.translation_tool_version,
                 "translation_sha256": hashlib.sha256(self.translated_text.encode("utf-8")).hexdigest(),
             })
-        elif self.codebook_version.lstrip("v").startswith("1.1."):
+        elif self.codebook_version.lstrip("v").startswith(("1.1.", "1.2.")):
             d["translation_provided"] = False
         assert_no_label_leak(d)
         return d
@@ -751,7 +872,7 @@ class AnnotationRecord:
             else:
                 result["random_subset"] = False
 
-        if self.codebook_version.lstrip("v").startswith("1.1."):
+        if self.codebook_version.lstrip("v").startswith(("1.1.", "1.2.")):
             result.update({
                 "org_evidence": self.org_evidence or [],
                 "primary_phishing_type": self.primary_phishing_type,
@@ -766,6 +887,7 @@ def validate_annotation_record(
     *,
     catalog_org_ids: Set[str] | None = None,
     strict_identified_org_guard: bool = False,
+    structure_summary: Mapping[str, Any] | None = None,
 ) -> AnnotationRecord:
     """Xác thực và nạp bản ghi gán nhãn theo đúng các ràng buộc trong CODEBOOK_V1."""
     contract_ver = data.get("blind_contract_version")
@@ -850,7 +972,9 @@ def validate_annotation_record(
     if primary_org_status not in VALID_PRIMARY_ORG_STATUSES:
         raise ValueError(f"primary_org_status '{primary_org_status}' không hợp lệ. Phải thuộc: {sorted(list(VALID_PRIMARY_ORG_STATUSES))}")
 
-    v11 = str(data.get("codebook_version") or "").lstrip("v").startswith("1.1.")
+    cb_ver_norm = str(data.get("codebook_version") or "").lstrip("v")
+    v11 = cb_ver_norm.startswith(("1.1.", "1.2."))
+    v12 = cb_ver_norm.startswith("1.2.")
     catalog_status = data["catalog_status"]
     if catalog_status not in VALID_CATALOG_STATUSES and not (v11 and catalog_status is None and primary_org_status == "multi_target"):
         raise ValueError(f"catalog_status '{catalog_status}' không hợp lệ. Phải thuộc: {sorted(list(VALID_CATALOG_STATUSES))}")
@@ -931,6 +1055,10 @@ def validate_annotation_record(
         selected = [x.strip() for x in org_targets]
         if any(not x for x in selected) or len(selected) != len(set(selected)):
             raise ValueError("Codebook v1.1 yêu cầu org_targets không rỗng/trùng mã.")
+        if v12:
+            v12_blocking, _ = evaluate_v12_section9_checks(data, structure_summary=structure_summary)
+            if v12_blocking:
+                raise ValueError(v12_blocking[0])
         if primary_org_status == "identified":
             if len(selected) != 1 or selected[0] != str(data["primary_org"]).strip():
                 raise ValueError("Codebook v1.1: identified phải có đúng một org_target khớp primary_org.")
@@ -949,7 +1077,7 @@ def validate_annotation_record(
                 )
         elif selected or str(data["primary_org"]).strip() != primary_org_status or catalog_status != "unresolved":
             raise ValueError("Codebook v1.1: unknown/no_clear_target cần mã tương ứng, không có mục tiêu và catalog_status=unresolved.")
-        if (primary_org_status in {"identified", "multi_target"}) != (identity_role == "identity_claim"):
+        if not v12 and (primary_org_status in {"identified", "multi_target"}) != (identity_role == "identity_claim"):
             raise ValueError("Codebook v1.1: identity_role phải phù hợp trạng thái nhận diện tổ chức.")
         evidence_ids = []
         for entry in org_evidence:
