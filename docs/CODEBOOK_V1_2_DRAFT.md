@@ -54,7 +54,7 @@ Xét theo thứ tự, dừng ở bước đầu tiên khớp:
   - Bỏ đuôi tên miền, kể cả khi đuôi đó là một phần của thương hiệu.
 - Ví dụ giả lập:
   - "Bến Thành Books Co., Ltd." thành `ben_thanh_books`
-  - "Cafe24.com" thành `cafe24`
+  - "Mây24.com" thành `may24` (tên bịa)
   - "Tiệm Hoa Mộc" thành `tiem_hoa_moc`
 - Gõ sai chính tả làm hỏng phép so khớp. Gõ xong thì đọc lại mã một lần.
 
@@ -159,3 +159,4 @@ Không áp dụng hồi tố cho Pass 1 đã khóa.
 3. §5: bucket lưu trữ đám mây công khai tạm ghi `unverified` cho đến khi C bổ sung nguồn và test, và D duyệt riêng.
 4. §9: giao C làm các kiểm tra tự động, có test.
 5. §10: không áp dụng cho Đợt 2. Chỉ có hiệu lực sau khi A100 Đợt 2 đã được C khóa, C khóa hash V1.2 và A, B đạt hiệu chuẩn 6–8 ca giả lập độc lập.
+6. 14/12/2026 15:31: D đồng ý thay ví dụ "Cafe24.com" ở §3 (tên công ty có thật) bằng tên bịa "Mây24.com". Ngoài ví dụ này, phần thân giữ nguyên so với bản a4ae2ffa….

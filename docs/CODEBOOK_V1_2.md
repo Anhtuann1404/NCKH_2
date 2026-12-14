@@ -1,7 +1,7 @@
 # CODEBOOK GÁN NHÃN TẬP DỮ LIỆU PHISHING (NCKH_2)
 
 **Phiên bản:** 1.2.0
-**Trạng thái:** locked (Khóa kỹ thuật nội dung từ CODEBOOK_V1_2_DRAFT.md SHA-256 `a4ae2ffa4e8c1d2e950da8a47550feb05e899eb9430211651bac81a945657a45`; chưa áp dụng cho Đợt 2; chỉ hiệu lực cho đợt tiếp theo theo §10)
+**Trạng thái:** locked (Khóa kỹ thuật nội dung từ CODEBOOK_V1_2_DRAFT.md SHA-256 `81ad294b57fda221edf3505c9f6a9e7c084c01e8444d4d2d4c627fd8aa69839f`; chưa áp dụng cho Đợt 2; chỉ hiệu lực cho đợt tiếp theo theo §10)
 **Nguồn bản duyệt:** `docs/CODEBOOK_V1_2_DRAFT.md` (Lead D duyệt ngày 14/12/2026: "1a và duyệt hết theo đề xuất nhé")
 
 - **Kế thừa:** Codebook v1.1.0 (SHA-256 `e30871b87911992110e77ad0dcca8bbf64b916086f496555599e43730af0adbd`), từ điển `7aa83b68…`, văn bản làm rõ Đợt 2 V1.1 (`adf9d466…`). Không sửa các tệp đó. Phần nào ở đây trùng với văn bản làm rõ Đợt 2 thì được nhắc lại để gom về một chỗ.
@@ -58,7 +58,7 @@ Xét theo thứ tự, dừng ở bước đầu tiên khớp:
   - Bỏ đuôi tên miền, kể cả khi đuôi đó là một phần của thương hiệu.
 - Ví dụ giả lập:
   - "Bến Thành Books Co., Ltd." thành `ben_thanh_books`
-  - "Cafe24.com" thành `cafe24`
+  - "Mây24.com" thành `may24` (tên bịa)
   - "Tiệm Hoa Mộc" thành `tiem_hoa_moc`
 - Gõ sai chính tả làm hỏng phép so khớp. Gõ xong thì đọc lại mã một lần.
 
@@ -163,3 +163,4 @@ Không áp dụng hồi tố cho Pass 1 đã khóa.
 3. §5: bucket lưu trữ đám mây công khai tạm ghi `unverified` cho đến khi C bổ sung nguồn và test, và D duyệt riêng.
 4. §9: giao C làm các kiểm tra tự động, có test.
 5. §10: không áp dụng cho Đợt 2. Chỉ có hiệu lực sau khi A100 Đợt 2 đã được C khóa, C khóa hash V1.2 và A, B đạt hiệu chuẩn 6–8 ca giả lập độc lập.
+6. 14/12/2026 15:31: D đồng ý thay ví dụ "Cafe24.com" ở §3 (tên công ty có thật) bằng tên bịa "Mây24.com". Ngoài ví dụ này, phần thân giữ nguyên so với bản a4ae2ffa….

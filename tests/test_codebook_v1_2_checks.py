@@ -73,7 +73,7 @@ def test_codebook_v1_2_locked_preserves_approved_draft_body() -> None:
     locked_text = locked_bytes.decode("utf-8")
 
     assert hashlib.sha256((ROOT / "docs" / "CODEBOOK_V1_2_DRAFT.md").read_bytes()).hexdigest() == (
-        "a4ae2ffa4e8c1d2e950da8a47550feb05e899eb9430211651bac81a945657a45"
+        "81ad294b57fda221edf3505c9f6a9e7c084c01e8444d4d2d4c627fd8aa69839f"
     )
     assert "**Phiên bản:** 1.2.0" in locked_text
     assert "**Trạng thái:** locked" in locked_text
@@ -133,6 +133,7 @@ def test_v12_check1_positive_concrete_slug_accepted() -> None:
     ("raw_code", "expected_slug"),
     [
         ("Bến Thành Books Co., Ltd.", "ben_thanh_books"),
+        ("Mây24.com", "may24"),
         ("Mây Trắng Lab.com", "may_trang_lab"),
         ("Tiệm Hoa Mộc", "tiem_hoa_moc"),
         ("ben-thanh", "ben_thanh"),
@@ -155,7 +156,7 @@ def test_v12_check2_negative_non_slug_blocked_with_suggestion(raw_code: str, exp
 
 
 def test_v12_check2_positive_valid_slugs() -> None:
-    for slug in ("ben_thanh_books", "may_trang_lab", "tiem_hoa_moc", "x_twitter", "7_eleven", "3m", "24h"):
+    for slug in ("ben_thanh_books", "may24", "may_trang_lab", "tiem_hoa_moc", "x_twitter", "7_eleven", "3m", "24h"):
         assert is_valid_v12_org_id(slug)
 
 

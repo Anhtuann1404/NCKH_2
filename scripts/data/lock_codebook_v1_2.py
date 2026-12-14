@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 DRAFT_PATH = ROOT / "docs" / "CODEBOOK_V1_2_DRAFT.md"
 LOCKED_PATH = ROOT / "docs" / "CODEBOOK_V1_2.md"
-EXPECTED_DRAFT_SHA256 = "a4ae2ffa4e8c1d2e950da8a47550feb05e899eb9430211651bac81a945657a45"
+EXPECTED_DRAFT_SHA256 = "81ad294b57fda221edf3505c9f6a9e7c084c01e8444d4d2d4c627fd8aa69839f"
 
 
 def build_locked_codebook_v1_2() -> tuple[Path, int, str]:
