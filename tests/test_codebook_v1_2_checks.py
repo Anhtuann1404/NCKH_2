@@ -68,21 +68,18 @@ def _base_v12_record(**overrides) -> dict:
 
 
 def test_codebook_v1_2_locked_preserves_approved_draft_body() -> None:
+    draft_sha = "81ad294b57fda221edf3505c9f6a9e7c084c01e8444d4d2d4c627fd8aa69839f"
     draft_text = (ROOT / "docs" / "CODEBOOK_V1_2_DRAFT.md").read_text(encoding="utf-8")
     locked_bytes = (ROOT / "docs" / "CODEBOOK_V1_2.md").read_bytes()
     locked_text = locked_bytes.decode("utf-8")
 
-    assert hashlib.sha256((ROOT / "docs" / "CODEBOOK_V1_2_DRAFT.md").read_bytes()).hexdigest() == (
-        "81ad294b57fda221edf3505c9f6a9e7c084c01e8444d4d2d4c627fd8aa69839f"
-    )
+    assert hashlib.sha256((ROOT / "docs" / "CODEBOOK_V1_2_DRAFT.md").read_bytes()).hexdigest() == draft_sha
     assert "**Phiên bản:** 1.2.0" in locked_text
-    assert "**Trạng thái:** locked" in locked_text
-    for prefix in ("- **Kế thừa:**", "- **Phạm vi:**", "- **Nguồn gốc:**"):
-        expected_line = next(line for line in draft_text.splitlines() if line.startswith(prefix))
-        assert expected_line in locked_text.splitlines()
-    draft_body = draft_text[draft_text.index("## 0.") :]
-    locked_body = locked_text[locked_text.index("## 0.") :]
-    assert locked_body == draft_body
+    status_line = next(line for line in locked_text.splitlines() if line.startswith("**Trạng thái:**"))
+    source_line = next(line for line in locked_text.splitlines() if line.startswith("**Nguồn bản duyệt:**"))
+    assert "locked" in status_line and draft_sha in status_line
+    assert draft_sha in source_line
+    assert locked_text[locked_text.index("- **Kế thừa:**") :] == draft_text[draft_text.index("- **Kế thừa:**") :]
 
 
 # --- Kiểm tra 1 (§9.1): identified / multi_target cấm placeholder hoặc rỗng ---

@@ -1,15 +1,15 @@
 # CODEBOOK GÁN NHÃN TẬP DỮ LIỆU PHISHING (NCKH_2)
 
 **Phiên bản:** 1.2.0
-**Trạng thái:** locked (Khóa kỹ thuật nội dung từ CODEBOOK_V1_2_DRAFT.md SHA-256 `81ad294b57fda221edf3505c9f6a9e7c084c01e8444d4d2d4c627fd8aa69839f`; chưa áp dụng cho Đợt 2; chỉ hiệu lực cho đợt tiếp theo theo §10)
-**Nguồn bản duyệt:** `docs/CODEBOOK_V1_2_DRAFT.md` (Lead D duyệt ngày 14/12/2026: "1a và duyệt hết theo đề xuất nhé")
+**Trạng thái:** locked (Khóa kỹ thuật từ `docs/CODEBOOK_V1_2_DRAFT.md` SHA-256 `81ad294b57fda221edf3505c9f6a9e7c084c01e8444d4d2d4c627fd8aa69839f`; chưa áp dụng cho Đợt 2; chỉ hiệu lực cho đợt tiếp theo theo §10)
+**Nguồn bản duyệt:** `docs/CODEBOOK_V1_2_DRAFT.md` (SHA-256 `81ad294b57fda221edf3505c9f6a9e7c084c01e8444d4d2d4c627fd8aa69839f`; Lead D duyệt ngày 14/12/2026)
+
+---
 
 - **Kế thừa:** Codebook v1.1.0 (SHA-256 `e30871b87911992110e77ad0dcca8bbf64b916086f496555599e43730af0adbd`), từ điển `7aa83b68…`, văn bản làm rõ Đợt 2 V1.1 (`adf9d466…`). Không sửa các tệp đó. Phần nào ở đây trùng với văn bản làm rõ Đợt 2 thì được nhắc lại để gom về một chỗ.
 - **Phạm vi:** chỉ làm rõ cách điền các trường đã có. Không thêm lớp, không đổi ba nhãn lớp, không đổi danh mục 14 tổ chức.
 - **Không áp dụng cho Đợt 2.** B30 Đợt 2 đã nộp theo v1.1.0 và văn bản làm rõ V1.1. A100 Đợt 2 phải dùng cùng bộ quy tắc đó, để phần trùng A/B còn so sánh được.
 - **Nguồn gốc:** soạn ngày 14/12/2026 sau khi rà 30 ca chung của Đợt 1, lúc đó đã thấy nhãn của cả A và B. Đây là thay đổi quy tắc *sau khi đã quan sát dữ liệu*, phải ghi rõ khi báo cáo. Không dùng để sửa Pass 1, Pass 2 hay κ của Đợt 1.
-
----
 
 ## 0. Những điểm mù mà bản này xử lý (số liệu gộp, không ghi theo từng mẫu)
 
